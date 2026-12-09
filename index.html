@@ -1,0 +1,485 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Game apa ini woi TTT</title>
+
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg,#6451ff,#39205e);
+  color: white;
+  padding: 15px;
+}
+
+.container {
+  width: 100%;
+  max-width: 390px;
+  padding: 23px;
+  text-align: center;
+  background: #ffffff12;
+  border: 1px solid #ffffff30;
+  border-radius: 25px;
+}
+
+h1 { color: #c4a2ff; }
+
+input {
+  width: 100%;
+  padding: 14px;
+  margin: 7px 0;
+  border-radius: 10px;
+  border: 1px solid #ffffff30;
+  background: #ffffff15;
+  color: white;
+  text-align: center;
+  font-size: 17px;
+}
+
+button {
+  cursor: pointer;
+}
+
+.menu button, .reset {
+  width: 100%;
+  padding: 13px;
+  margin-top: 9px;
+  border: none;
+  border-radius: 10px;
+  background: #a855f7;
+  color: white;
+  font-weight: bold;
+  font-size: 15px;
+}
+
+#status {
+  margin: 18px 0;
+  font-weight: bold;
+  font-size: 18px;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(3,1fr);
+  gap: 9px;
+}
+
+.cell {
+  aspect-ratio: 1;
+  border: none;
+  border-radius: 13px;
+  background: #ffffff18;
+  color: white;
+  font-size: 53px;
+  font-weight: bold;
+}
+
+.x { color: #38d9ff; }
+.o { color: #ff75c8; }
+.win { background: #9b65e8; }
+
+.score {
+  display: flex;
+  justify-content: space-around;
+  margin: 20px 0;
+}
+
+#roomInfo {
+  color: #bdffc5;
+  margin: 15px 0;
+  word-break: break-word;
+}
+
+.hidden { display: none; }
+
+.small {
+  font-size: 12px;
+  color: #c5b5e3;
+  margin-top: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>TicTacToe buatan anak it (prenk) bos</h1>
+<p>BUAT MAIN BERDUA EI SAMA SIAPA TUH</p>
+
+<div id="menu" class="menu">
+
+  <button onclick="createRoom()">
+    BUAT ROOM
+  </button>
+
+  <input
+    id="roomCode"
+    placeholder="Masukkan kode room teman"
+    maxlength="6"
+  >
+
+  <button onclick="joinRoom()">
+    GABUNG ROOM
+  </button>
+
+</div>
+
+<div id="game" class="hidden">
+
+  <div id="roomInfo"></div>
+
+  <div class="score">
+    <div>X <h2 id="scoreX">0</h2></div>
+    <div>O <h2 id="scoreO">0</h2></div>
+  </div>
+
+  <div id="status">Menunggu pemain...</div>
+
+  <div class="board">
+    <button class="cell" onclick="move(0)"></button>
+    <button class="cell" onclick="move(1)"></button>
+    <button class="cell" onclick="move(2)"></button>
+    <button class="cell" onclick="move(3)"></button>
+    <button class="cell" onclick="move(4)"></button>
+    <button class="cell" onclick="move(5)"></button>
+    <button class="cell" onclick="move(6)"></button>
+    <button class="cell" onclick="move(7)"></button>
+    <button class="cell" onclick="move(8)"></button>
+  </div>
+
+  <button class="reset" onclick="resetGame()">
+    MAIN LAGI
+  </button>
+
+  
+  <p class="small">
+    X = Host | O = Teman
+  </p>
+
+</div>
+
+</div>
+
+<script>
+
+let peer;
+let connection;
+let isHost = false;
+let connected = false;
+
+let board = Array(9).fill("");
+let turn = "X";
+let active = false;
+
+let scores = {X:0,O:0};
+
+const cells = document.querySelectorAll(".cell");
+
+const patterns = [
+ [0,1,2],[3,4,5],[6,7,8],
+ [0,3,6],[1,4,7],[2,5,8],
+ [0,4,8],[2,4,6]
+];
+
+function createRoom() {
+
+  isHost = true;
+
+  const code = String(
+    Math.floor(100000 + Math.random() * 900000)
+  );
+
+  peer = new Peer("ttt-" + code);
+
+  peer.on("open", () => {
+
+    document.getElementById("menu").classList.add("hidden");
+    document.getElementById("game").classList.remove("hidden");
+
+    document.getElementById("roomInfo").textContent =
+      "KODE ROOM: " + code;
+
+    document.getElementById("status").textContent =
+      "Menunggu teman bergabung...";
+
+  });
+
+  peer.on("connection", conn => {
+
+    if (connection && connection.open) {
+      conn.close();
+      return;
+    }
+
+    connection = conn;
+    setupConnection();
+
+  });
+
+  peer.on("error", error => {
+    alert("Gagal membuat room: " + error.message);
+  });
+}
+
+function joinRoom() {
+
+  const code = document.getElementById("roomCode").value.trim();
+
+  if (!/^\d{6}$/.test(code)) {
+    alert("Masukkan kode room 6 angka!");
+    return;
+  }
+
+  isHost = false;
+  peer = new Peer();
+
+  peer.on("open", () => {
+
+    connection = peer.connect("ttt-" + code);
+
+    setupConnection();
+
+    document.getElementById("menu").classList.add("hidden");
+    document.getElementById("game").classList.remove("hidden");
+
+    document.getElementById("roomInfo").textContent =
+      "ROOM: " + code + " | PEMAIN O";
+
+    document.getElementById("status").textContent =
+      "Menghubungkan ke host...";
+
+  });
+
+  peer.on("error", error => {
+    alert("Koneksi gagal: " + error.message);
+  });
+}
+
+function setupConnection() {
+
+  connection.on("open", () => {
+
+    connected = true;
+
+    if (isHost) {
+      active = true;
+      sendState();
+    }
+
+    document.getElementById("status").textContent =
+      isHost ? "Teman bergabung! Giliran X" :
+      "Terhubung! Menunggu giliran";
+
+  });
+
+  connection.on("data", data => {
+
+    if (isHost && data.type === "move") {
+
+      if (active && turn === "O" &&
+          Number.isInteger(data.index) &&
+          data.index >= 0 && data.index < 9 &&
+          board[data.index] === "") {
+
+        applyMove(data.index);
+        sendState();
+
+      }
+
+    } else if (!isHost && data.type === "state") {
+
+      receiveState(data.state);
+
+    }
+
+  });
+
+  connection.on("close", () => {
+
+    connected = false;
+    active = false;
+
+    document.getElementById("status").textContent =
+      "Teman terputus dari permainan.";
+
+  });
+
+  connection.on("error", () => {
+
+    document.getElementById("status").textContent =
+      "Terjadi masalah koneksi.";
+
+  });
+
+}
+
+function move(index) {
+
+  if (!connected || !active || board[index] !== "") {
+    return;
+  }
+
+  if (isHost) {
+
+    if (turn !== "X") return;
+
+    applyMove(index);
+    sendState();
+
+  } else {
+
+    if (turn !== "O") return;
+
+    connection.send({
+      type: "move",
+      index: index
+    });
+
+  }
+
+}
+
+function applyMove(index) {
+
+  if (!active || board[index] !== "") return;
+
+  board[index] = turn;
+
+  let winner = null;
+  let winningPattern = null;
+
+  for (let pattern of patterns) {
+
+    const [a,b,c] = pattern;
+
+    if (
+      board[a] &&
+      board[a] === board[b] &&
+      board[b] === board[c]
+    ) {
+
+      winner = turn;
+      winningPattern = pattern;
+      break;
+
+    }
+
+  }
+
+  if (winner) {
+
+    active = false;
+    scores[winner]++;
+
+    winningPattern.forEach(i => {
+      cells[i].classList.add("win");
+    });
+
+    document.getElementById("status").textContent =
+      "🏆 PEMAIN " + winner + " MENANG!";
+
+  } else if (board.every(cell => cell !== "")) {
+
+    active = false;
+
+    document.getElementById("status").textContent =
+      "🤝 HASIL SERI!";
+
+  } else {
+
+    turn = turn === "X" ? "O" : "X";
+
+    document.getElementById("status").textContent =
+      "Giliran " + turn;
+
+  }
+
+  render();
+}
+
+function render() {
+
+  cells.forEach((cell,i) => {
+
+    cell.textContent = board[i];
+
+    cell.className = "cell";
+
+    if (board[i]) {
+      cell.classList.add(board[i].toLowerCase());
+    }
+
+  });
+
+  document.getElementById("scoreX").textContent = scores.X;
+  document.getElementById("scoreO").textContent = scores.O;
+
+}
+
+function sendState() {
+
+  if (!connection || !connection.open) return;
+
+  connection.send({
+    type: "state",
+    state: {
+      board: board,
+      turn: turn,
+      active: active,
+      scores: scores,
+      status: document.getElementById("status").textContent
+    }
+  });
+
+}
+
+function receiveState(state) {
+
+  board = state.board;
+  turn = state.turn;
+  active = state.active;
+  scores = state.scores;
+
+  render();
+
+  document.getElementById("status").textContent =
+    state.status;
+
+}
+
+function resetGame() {
+
+  if (!isHost || !connected) {
+    alert("Hanya host yang bisa memulai ulang!");
+    return;
+  }
+
+  board = Array(9).fill("");
+  turn = "X";
+  active = true;
+
+  document.getElementById("status").textContent =
+    "Giliran X";
+
+  render();
+  sendState();
+
+}
+
+</script>
+
+</body>
+  </html>
+  
